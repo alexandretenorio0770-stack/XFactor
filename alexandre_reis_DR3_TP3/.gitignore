@@ -1,2 +1,4 @@
 .env
 .venv/
+__pycache__/
+alexandre_reis_DR3_TP3.zip
