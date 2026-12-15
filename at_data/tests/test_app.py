@@ -93,3 +93,17 @@ def test_agente_escolhe_ferramenta(df):
 def test_narracao_preserva_artilheiro(df, estilo):
     # checagem mínima; a fidelidade completa pede revisão humana
     assert "João" in llm.narrar(df, estilo)
+
+
+@pytest.mark.parametrize("resposta", ["", "   "])
+def test_resposta_vazia_vira_erro(df, monkeypatch, resposta):
+    falso = type("M", (), {"invoke": lambda self, _: type("R", (), {"text": resposta})()})
+    monkeypatch.setattr(llm, "modelo", lambda: falso())
+    with pytest.raises(llm.LLMError):
+        llm.resumir(df)
+
+
+def test_limite_de_uso_tem_mensagem_clara():
+    erro = Exception()
+    erro.status_code = 429
+    assert "Limite" in llm.explicar(erro)
