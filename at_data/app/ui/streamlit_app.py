@@ -76,18 +76,35 @@ with aba_txt:
         st.subheader(titulo)
         st.write(texto)
 
+def mostrar(msg):
+    with st.chat_message(msg["role"]):
+        st.write(msg["content"])
+        if msg["role"] == "assistant":
+            usadas = msg.get("ferramentas")
+            if usadas:
+                with st.expander(f"Ferramentas usadas ({len(usadas)})"):
+                    for u in usadas:
+                        st.code(f"{u['ferramenta']}({u['argumentos']})", language="python")
+            else:
+                st.caption("Nenhuma ferramenta consultada: confira esta resposta.")
+
+
 with aba_chat:
     for msg in st.session_state.chat:
-        st.chat_message(msg["role"]).write(msg["content"])
+        mostrar(msg)
     if pergunta := st.chat_input("Quem deu mais passes na partida?"):
-        st.chat_message("user").write(pergunta)
-        historico = st.session_state.chat + [{"role": "user", "content": pergunta}]
+        nova = {"role": "user", "content": pergunta}
+        mostrar(nova)
+        historico = st.session_state.chat + [nova]
         try:
             from app.core.agent import criar_agente, perguntar
 
             with st.spinner("Consultando os dados..."):
-                resposta = perguntar(criar_agente(df), historico)
-            st.session_state.chat = historico + [{"role": "assistant", "content": resposta}]
-            st.chat_message("assistant").write(resposta)
-        except Exception as exc:
-            st.error(f"O agente não conseguiu responder: {exc}")
+                texto, usadas = perguntar(criar_agente(df), historico)
+            resposta = {"role": "assistant", "content": texto, "ferramentas": usadas}
+            st.session_state.chat = historico + [resposta]
+            mostrar(resposta)
+        except llm.LLMError as exc:
+            st.error(str(exc))
+        except ImportError:
+            st.error("Dependências do agente não instaladas. Rode pip install -r requirements.txt.")

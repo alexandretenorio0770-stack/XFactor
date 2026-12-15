@@ -5,7 +5,7 @@ from langchain.agents import create_agent
 from langchain.tools import tool
 
 from . import data
-from .llm import modelo
+from .llm import LLMError, explicar, modelo
 
 METRICAS = ["passes", "passes_certos", "finalizacoes", "gols", "assistencias", "desarmes",
             "interceptacoes", "faltas", "amarelos", "vermelhos", "minutos"]
@@ -51,9 +51,22 @@ def criar_ferramentas(df):
 
 
 def criar_agente(df):
-    return create_agent(modelo(0), criar_ferramentas(df), system_prompt=SISTEMA)
+    return create_agent(modelo(), criar_ferramentas(df), system_prompt=SISTEMA)
 
 
-def perguntar(agente, historico: list[dict]) -> str:
-    saida = agente.invoke({"messages": historico}, {"recursion_limit": 12})
-    return saida["messages"][-1].text
+def perguntar(agente, historico: list[dict]) -> tuple[str, list[dict]]:
+    """Retorna a resposta e as ferramentas chamadas neste turno."""
+    mensagens = [{"role": m["role"], "content": m["content"]} for m in historico]
+    try:
+        saida = agente.invoke({"messages": mensagens}, {"recursion_limit": 12})
+    except Exception as exc:
+        if type(exc).__name__ == "GraphRecursionError":
+            raise LLMError("O agente excedeu o limite de passos. Reformule a pergunta.") from exc
+        raise LLMError(explicar(exc)) from exc
+    novas = saida["messages"][len(mensagens):]
+    ferramentas = [{"ferramenta": c["name"], "argumentos": c["args"]}
+                   for m in novas for c in getattr(m, "tool_calls", [])]
+    texto = saida["messages"][-1].text
+    if not texto or not texto.strip():
+        raise LLMError("O agente devolveu uma resposta vazia. Tente novamente.")
+    return texto.strip(), ferramentas
